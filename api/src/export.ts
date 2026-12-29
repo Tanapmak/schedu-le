@@ -5,6 +5,7 @@ import { hoursOf, LEAVE_REASONS, type Credit } from './rules/index.js';
 import { FORGOT_RECORD_DEDUCTION, resultsBySession } from './results.js';
 import { monthSummary } from './liveSummary.js';
 import { monthRange } from './sessions.js';
+import { sessionLog } from './sessionLog.js';
 import { listPeople, listRooms, sessionsBetween, type Db } from './store.js';
 
 /**
@@ -361,6 +362,41 @@ export async function payrollWorkbook(db: Db, month: string, now = new Date()): 
   ]);
   for (const r of byStaffDay.values()) ps.addRow({ ...r, gmv: r.gmv === null ? null : round2(r.gmv) });
   if (byStaffDay.size === 0) ps.addRow({ date: 'No lives this month' });
+
+  // ---- Session changes: every change to this month's published lives, who made it and when.
+  const ch = wb.addWorksheet('Session changes');
+  header(ch, [
+    { header: 'Changed at', key: 'at', width: 17 },
+    { header: 'Changed by', key: 'by', width: 14 },
+    { header: 'Action', key: 'action', width: 12 },
+    { header: 'Live date', key: 'date', width: 12 },
+    { header: 'Timeslot', key: 'timeslot', width: 14 },
+    { header: 'Room', key: 'room', width: 14 },
+    { header: 'What changed', key: 'field', width: 16 },
+    { header: 'Before', key: 'before', width: 40 },
+    { header: 'After', key: 'after', width: 40 },
+    { header: 'Session ID', key: 'id', width: 10 },
+  ]);
+  const log = await sessionLog(db, month, 'session');
+  for (const e of log) {
+    const start = e.start ? new Date(e.start) : null;
+    const end = e.end ? new Date(e.end) : null;
+    for (const c of e.changes) {
+      ch.addRow({
+        at: `${dateCell(new Date(e.at))} ${timeCell(new Date(e.at))}`,
+        by: e.actor ?? '',
+        action: e.action,
+        date: start ? dateCell(start) : '',
+        timeslot: start && end && e.action !== 'publish' ? timeslot({ start, end }) : '',
+        room: e.room ?? '',
+        field: c.person ? `${c.field}: ${c.person}` : c.field,
+        before: c.before ?? '',
+        after: c.after ?? '',
+        id: e.sessionId ?? '',
+      });
+    }
+  }
+  if (log.length === 0) ch.addRow({ at: 'No changes logged for this month' });
 
   return wb;
 }

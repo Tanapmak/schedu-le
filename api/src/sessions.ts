@@ -13,6 +13,7 @@ import {
   type SessionInput,
 } from './store.js';
 import { shootClashesForLive } from './shoots.js';
+import { withSessionLog } from './sessionLog.js';
 
 /** Start and end (exclusive) of the Bangkok month a date falls in. */
 export function monthRange(d: Date): { from: Date; to: Date } {
@@ -86,7 +87,8 @@ export async function saveSession(
       return { ok: false, status: hasErrors(violations) ? 422 : 409, violations };
     }
     const id = opts.id ?? (await insertSession(client, input, opts.actorId));
-    if (opts.id !== undefined) await updateSession(client, opts.id, input);
+    const editId = opts.id;
+    if (editId !== undefined) await withSessionLog(client, opts.actorId, 'edit', [editId], () => updateSession(client, editId, input));
     await client.query('COMMIT');
     return { ok: true, id, violations };
   } catch (err) {
@@ -113,7 +115,7 @@ function constraintViolation(err: unknown): Violation | undefined {
  * Joins two back-to-back sessions with the same room and people into one. The other
  * session is removed first, then this one stretches over both, so no clash is possible.
  */
-export async function mergeSessions(pool: pg.Pool, id: number, otherId: number): Promise<{ ok: boolean; id?: number }> {
+export async function mergeSessions(pool: pg.Pool, id: number, otherId: number, actorId?: number): Promise<{ ok: boolean; id?: number }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -127,8 +129,10 @@ export async function mergeSessions(pool: pg.Pool, id: number, otherId: number):
     const start = a.start < b.start ? a.start : b.start;
     const end = a.end > b.end ? a.end : b.end;
     const note = [a.note, b.note].filter(Boolean).join(' / ') || null;
-    await client.query('DELETE FROM sessions WHERE id = $1', [otherId]);
-    await client.query('UPDATE sessions SET period = tstzrange($2, $3), note = $4 WHERE id = $1', [id, start, end, note]);
+    await withSessionLog(client, actorId, 'merge', [id, otherId], async () => {
+      await client.query('DELETE FROM sessions WHERE id = $1', [otherId]);
+      await client.query('UPDATE sessions SET period = tstzrange($2, $3), note = $4 WHERE id = $1', [id, start, end, note]);
+    });
     await client.query('COMMIT');
     return { ok: true, id };
   } catch (err) {

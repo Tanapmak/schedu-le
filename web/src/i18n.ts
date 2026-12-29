@@ -780,6 +780,42 @@ const strings = {
   shootBy: { th: 'ลงคิวโดย', en: 'Booked by', zh: '安排人' },
   shootingNow: { th: 'กำลังถ่าย', en: 'Shooting now', zh: '拍摄中' },
   nextShoot: { th: 'คิวถ่ายถัดไป', en: 'Next shoot', zh: '下一个拍摄' },
+  changeLogNav: { th: 'ประวัติการแก้ไข', en: 'Change log', zh: '修改记录' },
+  changeLogHint: {
+    th: 'ทุกครั้งที่ไลฟ์ที่ publish แล้วถูกแก้ (เวลา ห้อง MC/PD สถานที่ ยกเลิก รวมรอบ สลับคิว ชั่วโมงที่ได้) ระบบจะบันทึกว่าใครแก้ เมื่อไร ก่อน/หลังเป็นอย่างไร ส่วนการแก้ Draft ก่อน publish ไม่บันทึก เริ่มเก็บตั้งแต่วันที่อัปเดตนี้ขึ้นระบบ การแก้ก่อนหน้านั้นไม่มีบันทึก (ยกเว้นการแก้ชั่วโมงตอนยกเลิกไลฟ์)',
+    en: 'Every change to a published live (time, room, MC/PD, place, cancel, merge, swap, hours earned) is kept: who, when, before and after. Draft edits before publishing are not kept. Logging started with this update; earlier changes are not there (except hours on cancelled lives).',
+    zh: '已发布直播的每次修改（时间、房间、主播/导播、地点、取消、合并、换班、工时）都会记录：谁、何时、修改前后。发布前的草稿修改不记录。自本次更新起开始记录，之前的修改没有记录（取消直播时的工时修改除外）。',
+  },
+  logBySession: { th: 'ไลฟ์ของเดือนนี้', en: 'Lives in this month', zh: '本月直播' },
+  logByChange: { th: 'แก้ในเดือนนี้', en: 'Changed in this month', zh: '本月修改' },
+  logNone: { th: 'ไม่มีการแก้ไขในเดือนนี้', en: 'No changes this month', zh: '本月没有修改' },
+  logChangedAt: { th: 'แก้เมื่อ', en: 'Changed at', zh: '修改时间' },
+  logBy: { th: 'โดย', en: 'By', zh: '修改人' },
+  logLive: { th: 'ไลฟ์', en: 'Live', zh: '直播' },
+  logWhat: { th: 'แก้อะไร', en: 'What changed', zh: '修改内容' },
+  logBefore: { th: 'ก่อน', en: 'Before', zh: '修改前' },
+  logAfter: { th: 'หลัง', en: 'After', zh: '修改后' },
+  logSearch: { th: 'ค้นหาชื่อ / ห้อง', en: 'Search name / room', zh: '搜索姓名 / 房间' },
+  logSystem: { th: 'ระบบ', en: 'System', zh: '系统' },
+  act_edit: { th: 'แก้ไข', en: 'Edit', zh: '编辑' },
+  act_cancel: { th: 'ยกเลิก', en: 'Cancel', zh: '取消' },
+  act_merge: { th: 'รวมรอบ', en: 'Merge', zh: '合并' },
+  act_swap: { th: 'สลับคิว (อนุมัติ)', en: 'Swap (approved)', zh: '换班（已批准）' },
+  act_publish: { th: 'Publish', en: 'Publish', zh: '发布' },
+  act_hours_credit: { th: 'แก้ชั่วโมงที่ได้', en: 'Hours earned', zh: '工时' },
+  fld_created: { th: 'สร้างรอบ', en: 'Created', zh: '新建' },
+  fld_deleted: { th: 'ลบรอบ (รวมเข้ารอบอื่น)', en: 'Removed (merged)', zh: '删除（已合并）' },
+  fld_time: { th: 'เวลา', en: 'Time', zh: '时间' },
+  fld_room: { th: 'ห้อง', en: 'Room', zh: '房间' },
+  fld_mc: { th: 'MC', en: 'MC', zh: '主播' },
+  fld_pd: { th: 'PD', en: 'PD', zh: '导播' },
+  fld_replaced: { th: 'คนที่ถูกแทน', en: 'Replaced', zh: '被替换' },
+  fld_status: { th: 'สถานะ', en: 'Status', zh: '状态' },
+  fld_cancelReason: { th: 'เหตุผลยกเลิก', en: 'Cancel reason', zh: '取消原因' },
+  fld_location: { th: 'สถานที่ไลฟ์', en: 'Live location', zh: '直播地点' },
+  fld_note: { th: 'โน้ต', en: 'Note', zh: '备注' },
+  fld_hours: { th: 'ชั่วโมง', en: 'Hours', zh: '工时' },
+  fld_published: { th: 'จำนวนรอบที่ publish', en: 'Sessions published', zh: '发布场次' },
 } satisfies Record<string, Record<Lang, string>>;
 
 /** Messages for rule violation codes from the API. */
@@ -863,6 +899,7 @@ export function violationMessage(
 export type StringKey = keyof typeof strings;
 
 export const t = (lang: Lang, key: StringKey) => strings[key][lang];
+export const hasString = (key: string): key is StringKey => key in strings;
 
 export function initialLang(): Lang {
   try {

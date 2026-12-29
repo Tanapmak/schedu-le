@@ -12,11 +12,12 @@ import { LivePerformancePage } from './LivePerformance';
 import { TeamPage } from './Team';
 import { ContentShootsPage } from './ContentShoots';
 import { PreferencesPage } from './Preferences';
+import { ChangeLogPage } from './ChangeLog';
 import { initialLang, languageLabel, languages, t, type Lang, type StringKey } from './i18n';
 
 // Pages each role sees, in nav order. MC/PD get the first four in the phone's bottom bar too.
 // Operation runs everything the master admin does except the team list.
-const operationPages: StringKey[] = ['schedule', 'shootsNav', 'leave', 'offDays', 'results', 'livePerf', 'attendance', 'hours', 'prefsNav'];
+const operationPages: StringKey[] = ['schedule', 'shootsNav', 'leave', 'offDays', 'results', 'livePerf', 'attendance', 'hours', 'changeLogNav', 'prefsNav'];
 const adminPages: StringKey[] = [...operationPages, 'team'];
 const teamPages: StringKey[] = ['mySchedule', 'clockNav', 'schedule', 'leave', 'results', 'livePerf', 'hours', 'prefsNav'];
 const viewerPages: StringKey[] = ['schedule', 'hours', 'prefsNav'];
@@ -228,6 +229,8 @@ export function App() {
           <ContentShootsPage lang={lang} rooms={rooms} people={people} user={me.user} />
         ) : page === 'livePerf' && me ? (
           <LivePerformancePage lang={lang} user={me.user} />
+        ) : page === 'changeLogNav' && isManager(me?.user.role) ? (
+          <ChangeLogPage lang={lang} />
         ) : page === 'offDays' && isManager(me?.user.role) ? (
           <OffDaysPage lang={lang} />
         ) : page === 'attendance' && people && rooms && isManager(me?.user.role) ? (

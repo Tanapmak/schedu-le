@@ -24,6 +24,7 @@ import {
 import { cancelSession, sessionCredits, updateCredits, type CreditChoice } from './credit.js';
 import { CANCEL_REASONS, LEAVE_REASONS, type CancelReason, type LeaveReason } from './rules/index.js';
 import { checkAgainstDb, mergeSessions, saveSession } from './sessions.js';
+import { logPublish, sessionLog } from './sessionLog.js';
 import { holidaysBetween, leavesBetween, listPeople, listRooms, sessionsBetween } from './store.js';
 import { canPlanShoots, checkShoot, deleteShoot, parseShootInput, saveShoot, shootsBetween } from './shoots.js';
 
@@ -150,7 +151,7 @@ export function createApp(pool: pg.Pool, auth: AuthConfig = authConfig(), opts: 
 
   app.put('/api/sessions/:id', requireManager, async (req, res) => {
     const id = parseId(req.params.id, 'id');
-    const result = await saveSession(pool, parseSessionInput(req.body), { id, confirm: req.body.confirm === true });
+    const result = await saveSession(pool, parseSessionInput(req.body), { id, confirm: req.body.confirm === true, actorId: req.user?.id });
     res.status(result.ok ? 200 : result.status).json(result);
   });
 
@@ -179,7 +180,7 @@ export function createApp(pool: pg.Pool, auth: AuthConfig = authConfig(), opts: 
 
   // Joins a back-to-back session (same room, people, status) into this one.
   app.post('/api/sessions/:id/merge', requireManager, async (req, res) => {
-    const result = await mergeSessions(pool, parseId(req.params.id, 'id'), parseId(req.body.withId, 'withId'));
+    const result = await mergeSessions(pool, parseId(req.params.id, 'id'), parseId(req.body.withId, 'withId'), req.user?.id);
     res.status(result.ok ? 200 : 409).json(result);
   });
 
@@ -327,6 +328,7 @@ export function createApp(pool: pg.Pool, auth: AuthConfig = authConfig(), opts: 
       `UPDATE sessions SET status = 'published' WHERE status = 'draft' AND lower(period) >= $1 AND lower(period) < $2`,
       [from, to],
     );
+    await logPublish(pool, req.user?.id, from, to, rowCount ?? 0);
     res.json({ published: rowCount });
   });
 
@@ -374,6 +376,13 @@ export function createApp(pool: pg.Pool, auth: AuthConfig = authConfig(), opts: 
   });
 
   // ---- Payroll workbook (hours, KPI, results, freelance lives). No pay rates are stored in the app.
+  // Who changed which published session, and how, in a month (by the live's month or the change's).
+  app.get('/api/session-log', requireManager, async (req, res) => {
+    if (!isMonth(req.query.month)) throw new BadRequest('month must be YYYY-MM');
+    const by = req.query.by === 'change' ? 'change' : 'session';
+    res.json(await sessionLog(pool, req.query.month, by));
+  });
+
   app.get('/api/export/payroll', requireManager, async (req, res) => {
     if (!isMonth(req.query.month)) throw new BadRequest('month must be YYYY-MM');
     const wb = await payrollWorkbook(pool, req.query.month, clock());

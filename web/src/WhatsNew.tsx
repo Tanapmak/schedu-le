@@ -24,6 +24,8 @@ interface Update {
   heading: Text;
   intro: Text;
   items: Item[];
+  /** Only admin / operation get this popup. */
+  managersOnly?: boolean;
 }
 
 const heading: Text = {
@@ -106,7 +108,7 @@ const items: Item[] = [
 export const leaveRules: Update = { id: '2026-11-leave-hours', heading, intro, items };
 
 /** Off-site lives (2026-11-26). */
-const offsiteLives: Update = {
+export const offsiteLives: Update = {
   id: '2026-11-offsite-lives',
   heading: { th: 'อัปเดตระบบ: ไลฟ์นอกสถานที่', en: 'Update: off-site lives', zh: '系统更新：外景直播' },
   intro: {
@@ -160,7 +162,56 @@ const offsiteLives: Update = {
   ],
 };
 
-const LATEST = offsiteLives;
+const changeLog: Update = {
+  id: '2026-12-change-log',
+  managersOnly: true,
+  heading: { th: 'อัปเดตระบบ: ประวัติการแก้ไขไลฟ์', en: 'Update: change log for lives', zh: '系统更新：直播修改记录' },
+  intro: {
+    th: 'ตั้งแต่อัปเดตนี้ ทุกครั้งที่ไลฟ์ที่ publish แล้วถูกแก้ ระบบจะจำว่าใครแก้ แก้เมื่อไร และก่อน/หลังเป็นอย่างไร ดูได้ที่เมนู "ประวัติการแก้ไข"',
+    en: 'From this update, every change to a published live is kept: who, when, and before/after. See the new "Change log" menu.',
+    zh: '自本次更新起，已发布直播的每次修改都会记录：谁、何时、修改前后。在新菜单“修改记录”中查看。',
+  },
+  items: [
+    {
+      title: { th: 'ตัวอย่างที่จะเห็น', en: 'What you will see', zh: '示例' },
+      body: {
+        th: 'เช่น K.Bright เลื่อนไลฟ์ห้อง TTS 1 วันที่ 15 แล้วเปลี่ยน MC',
+        en: 'For example, K.Bright moves a TTS 1 live on the 15th and changes the MC.',
+        zh: '例如，K.Bright 调整了15日 TTS 1 的直播并更换主播。',
+      },
+      examples: {
+        th: [
+          '🕒 เวลา: 15/01 20:00-22:00 → 15/01 21:00-23:00',
+          '🎤 MC: Ponz → Mint',
+          '✅ บันทึก: เลื่อนเวลา เปลี่ยนห้อง เปลี่ยน MC/PD สถานที่ไลฟ์ ยกเลิก รวมรอบ สลับคิวที่อนุมัติ แก้ชั่วโมงที่ได้ และการ publish',
+          '❌ ไม่บันทึก: แก้ Draft ก่อน publish และการแก้ก่อนวันที่อัปเดตนี้',
+        ],
+        en: [
+          '🕒 Time: 15/01 20:00-22:00 → 15/01 21:00-23:00',
+          '🎤 MC: Ponz → Mint',
+          '✅ Kept: time, room, MC/PD, live location, cancel, merge, approved swaps, hours earned, and publishing',
+          '❌ Not kept: draft edits before publishing, and changes made before this update',
+        ],
+        zh: [
+          '🕒 时间：15/01 20:00-22:00 → 15/01 21:00-23:00',
+          '🎤 主播：Ponz → Mint',
+          '✅ 记录：时间、房间、主播/导播、直播地点、取消、合并、已批准的换班、工时以及发布',
+          '❌ 不记录：发布前的草稿修改，以及本次更新之前的修改',
+        ],
+      },
+    },
+    {
+      title: { th: 'ดูรายเดือน + Excel', en: 'By month + Excel', zh: '按月查看 + Excel' },
+      body: {
+        th: 'เลือกเดือน แล้วเลือกดู "ไลฟ์ของเดือนนี้" (ไลฟ์ในเดือนนั้น ไม่ว่าแก้เมื่อไร) หรือ "แก้ในเดือนนี้" ค้นหาชื่อคนหรือห้องได้ และไฟล์ payroll Excel มีแท็บ "Session changes" ของเดือนนั้นด้วย',
+        en: 'Pick a month, then "Lives in this month" (whenever they were changed) or "Changed in this month". Search by person or room. The payroll Excel has a "Session changes" sheet for the month too.',
+        zh: '选择月份，再选“本月直播”（不论何时修改）或“本月修改”。可按姓名或房间搜索。薪资Excel也新增该月的“Session changes”表。',
+      },
+    },
+  ],
+};
+
+const LATEST = changeLog;
 
 const gotIt: Text = { th: 'เข้าใจแล้ว', en: 'Got it', zh: '知道了' };
 export const rulesLink: Text = { th: 'กฎลา & ชั่วโมง', en: 'Leave & hours rules', zh: '请假与工时规则' };
@@ -221,6 +272,6 @@ export function WhatsNewBox({ lang, manager, onClose, update = leaveRules }: { l
 /** Opens the box once per update, the first time someone opens the app after it. */
 export function WhatsNewOnce({ lang, manager }: { lang: Lang; manager: boolean }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(!seen()), []);
+  useEffect(() => setOpen(!seen() && (!LATEST.managersOnly || manager)), [manager]);
   return open ? <WhatsNewBox lang={lang} manager={manager} update={LATEST} onClose={() => setOpen(false)} /> : null;
 }

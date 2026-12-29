@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { checkLeave, hasErrors, loadRules, type Leave, type LeaveReason, type Violation } from './rules/index.js';
 import { checkAgainstDb, monthRange } from './sessions.js';
+import { logSessionChanges, snapshotSessions, type Snapshot } from './sessionLog.js';
 import { getSession, holidaysBetween, leavesBetween, listPeople, sessionsBetween, type Db } from './store.js';
 
 /**
@@ -260,8 +261,11 @@ export async function decideSwap(
     if (swap.status !== 'pending') return await rollback(client, fail(409, 'already_decided'));
 
     let violations: Violation[] = [];
+    const swapIds = [swap.sessionId, swap.targetSessionId].filter(Boolean) as number[];
+    let before = new Map<number, Snapshot>();
     if (decision === 'approve') {
-      await client.query('SELECT 1 FROM sessions WHERE id = ANY($1) FOR UPDATE', [[swap.sessionId, swap.targetSessionId].filter(Boolean)]);
+      await client.query('SELECT 1 FROM sessions WHERE id = ANY($1) FOR UPDATE', [swapIds]);
+      before = await snapshotSessions(client, swapIds);
       const problem = await swapSessionsValid(client, swap);
       if (problem) return await rollback(client, fail(422, problem));
 
@@ -303,6 +307,7 @@ export async function decideSwap(
       decision === 'approve' ? 'approved' : 'rejected',
       opts.actorId,
     ]);
+    if (decision === 'approve') await logSessionChanges(client, opts.actorId, 'swap', before, await snapshotSessions(client, swapIds));
     await client.query('COMMIT');
     return { ok: true, id, violations };
   } catch (err) {
