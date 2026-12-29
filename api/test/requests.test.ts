@@ -184,6 +184,8 @@ describe.skipIf(!url)('leave, swaps and off days', () => {
     expect((await call('POST', `/api/swaps/${filed.body.id}/decision`, { decision: 'approve' })).status).toBe(200);
     const { rows } = await pool.query('SELECT person_id::int FROM session_staff WHERE session_id = $1 ORDER BY role', [s]);
     expect(rows.map((r) => r.person_id)).toEqual([2, 3]);
+    const { rows: log } = await pool.query(`SELECT action, actor_id FROM audit_log WHERE entity = 'sessions' AND entity_id = $1`, [s]);
+    expect(log).toEqual([{ action: 'swap', actor_id: expect.anything() }]);
   });
 
   it('trades places at the same time without tripping the overlap rule', async () => {
@@ -473,7 +475,7 @@ describe.skipIf(!url)('leave, swaps and off days', () => {
     expect(res.headers.get('content-type')).toContain('spreadsheetml');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(await res.arrayBuffer()) as unknown as ExcelJS.Buffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Summary', 'Sessions', 'Freelance', 'Missing results', 'Cancelled & leave', 'Urgent leave', 'Live performance by room', 'Live performance by staff']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Summary', 'Sessions', 'Freelance', 'Missing results', 'Cancelled & leave', 'Urgent leave', 'Live performance by room', 'Live performance by staff', 'Session changes']);
 
     // Live performance of the month, by room and by staff, day by day (blank = no result yet).
     const rowsOf = (sheet: string) => wb.getWorksheet(sheet)!.getSheetValues().slice(2).map((r) => (r as unknown[]).slice(1));

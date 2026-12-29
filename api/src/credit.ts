@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { creditFor, type CancelReason, type Credit, type CreditLeave, type HoursCredit, type Session, type StaffAssignment } from './rules/index.js';
 import { getSession, type Db } from './store.js';
+import { withSessionLog } from './sessionLog.js';
 
 /**
  * Loads what creditFor needs (leave, later sessions, clock-ins) for a set of sessions, once,
@@ -135,10 +136,12 @@ export async function cancelSession(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rowCount } = await client.query(
-      `UPDATE sessions SET status = 'cancelled', cancel_reason = $2, cancel_reason_code = $3, count_hours_when_cancelled = true
-        WHERE id = $1 AND status = 'published'`,
-      [id, input.reason ?? input.reasonCode, input.reasonCode],
+    const { rowCount } = await withSessionLog(client, actorId, 'cancel', [id], () =>
+      client.query(
+        `UPDATE sessions SET status = 'cancelled', cancel_reason = $2, cancel_reason_code = $3, count_hours_when_cancelled = true
+          WHERE id = $1 AND status = 'published'`,
+        [id, input.reason ?? input.reasonCode, input.reasonCode],
+      ),
     );
     if (!rowCount) {
       await client.query('ROLLBACK');

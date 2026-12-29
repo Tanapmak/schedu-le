@@ -558,7 +558,43 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return { status: res.status, data: (await res.json()) as T };
 }
 
+export interface LogChange {
+  field: string;
+  person?: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** One change to a published session (see the server's sessionLog.ts). */
+export interface LogEntry {
+  id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  sessionId: number | null;
+  room: string | null;
+  start: string | null;
+  end: string | null;
+  changes: LogChange[];
+}
+
+/** A session the person on leave was taken off, and who took their place (server sessionLog.ts). */
+export interface LeaveCover {
+  sessionId: number;
+  room: string | null;
+  start: string;
+  end: string;
+  role: 'mc' | 'pd';
+  coveredBy: string[];
+  status: string | null;
+  at: string;
+  actor: string | null;
+}
+
 export const api = {
+  leaveCovers: async (leaveId: number) => (await request<LeaveCover[]>('GET', `/api/leave/${leaveId}/covers`)).data,
+  sessionLog: async (month: string, by: 'session' | 'change') =>
+    (await request<LogEntry[]>('GET', `/api/session-log?month=${month}&by=${by}`)).data,
   me: async () => (await request<Me>('GET', '/api/me')).data,
   rooms: async () => (await request<Room[]>('GET', '/api/rooms')).data,
   people: async () => (await request<Person[]>('GET', '/api/people')).data,

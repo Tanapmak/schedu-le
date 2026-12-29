@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, AuthError, downloadPayroll, devUser, isManager, setDevUser, type Me, type Person, type Role, type Room } from './api';
 import { Board } from './Board';
-import { HoursPage, MyHoursCard } from './Hours';
+import { HoursPage, KpiAlert, MyHoursCard } from './Hours';
 import { AttendancePage } from './Attendance';
 import { ClockIn } from './ClockIn';
 import { LeavePage } from './LeavePage';
@@ -12,11 +12,12 @@ import { LivePerformancePage } from './LivePerformance';
 import { TeamPage } from './Team';
 import { ContentShootsPage } from './ContentShoots';
 import { PreferencesPage } from './Preferences';
+import { ChangeLogPage } from './ChangeLog';
 import { initialLang, languageLabel, languages, t, type Lang, type StringKey } from './i18n';
 
 // Pages each role sees, in nav order. MC/PD get the first four in the phone's bottom bar too.
 // Operation runs everything the master admin does except the team list.
-const operationPages: StringKey[] = ['schedule', 'shootsNav', 'leave', 'offDays', 'results', 'livePerf', 'attendance', 'hours', 'prefsNav'];
+const operationPages: StringKey[] = ['schedule', 'shootsNav', 'leave', 'offDays', 'results', 'livePerf', 'attendance', 'hours', 'changeLogNav', 'prefsNav'];
 const adminPages: StringKey[] = [...operationPages, 'team'];
 const teamPages: StringKey[] = ['mySchedule', 'clockNav', 'schedule', 'leave', 'results', 'livePerf', 'hours', 'prefsNav'];
 const viewerPages: StringKey[] = ['schedule', 'hours', 'prefsNav'];
@@ -56,6 +57,8 @@ import { WhatsNewOnce } from './WhatsNew';
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [page, setPage] = useState<StringKey>('schedule');
+  // The KPI alert waits until the What's new box is out of the way.
+  const [whatsNewDone, setWhatsNewDone] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [health, setHealth] = useState<Health>('checking');
   const [rooms, setRooms] = useState<Room[]>();
@@ -228,6 +231,8 @@ export function App() {
           <ContentShootsPage lang={lang} rooms={rooms} people={people} user={me.user} />
         ) : page === 'livePerf' && me ? (
           <LivePerformancePage lang={lang} user={me.user} />
+        ) : page === 'changeLogNav' && isManager(me?.user.role) ? (
+          <ChangeLogPage lang={lang} />
         ) : page === 'offDays' && isManager(me?.user.role) ? (
           <OffDaysPage lang={lang} />
         ) : page === 'attendance' && people && rooms && isManager(me?.user.role) ? (
@@ -248,7 +253,8 @@ export function App() {
         )}
         {health === 'down' && <p className="health down">{t(lang, healthKey)}</p>}
       </main>
-      {me && !authError && <WhatsNewOnce lang={lang} manager={isManager(me.user.role)} />}
+      {me && !authError && <WhatsNewOnce lang={lang} manager={isManager(me.user.role)} onDone={() => setWhatsNewDone(true)} />}
+      {me && !authError && whatsNewDone && isManager(me.user.role) && <KpiAlert lang={lang} onOpenHours={() => setPage('hours')} />}
     </div>
   );
 }

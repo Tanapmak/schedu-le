@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, type Board, type LeaveRequest, type Person, type Room, type Session, type SwapRequest } from './api';
+import { api, type Board, type LeaveCover, type LeaveRequest, type Person, type Room, type Session, type SwapRequest } from './api';
 import { t, type Lang, type ViolationLike } from './i18n';
 import { addDays, bkkDate, bkkInstant, bkkTime, formatDay } from './time';
 import { Checks, Modal, periodLabel } from './ui';
@@ -53,6 +53,13 @@ export function RequestPreview({
 
   const find = (id?: number) => board?.sessions.find((s) => s.id === id);
 
+  // Leave: who the admin put in the person's place (from the change log; managers only).
+  const [covers, setCovers] = useState<LeaveCover[]>();
+  useEffect(() => {
+    if (row.type !== 'leave') return;
+    api.leaveCovers(row.item.id).then(setCovers, () => setCovers(undefined));
+  }, [row.type, row.item.id]);
+
   // Swap: before and after for each session that changes.
   const pairs: { before: Session; after: Session }[] = [];
   if (board && row.type === 'swap') {
@@ -80,6 +87,17 @@ export function RequestPreview({
           (s) =>
             s.status !== 'cancelled' &&
             s.staff.some((x) => x.personId === row.item.personId && !x.replaced) &&
+            Date.parse(s.start) < Date.parse(row.item.end) &&
+            Date.parse(s.end) > Date.parse(row.item.start),
+        )
+      : [];
+  // Sessions cancelled during the leave that still list the person (no cover was found).
+  const cancelledSessions =
+    board && row.type === 'leave'
+      ? board.sessions.filter(
+          (s) =>
+            s.status === 'cancelled' &&
+            s.staff.some((x) => x.personId === row.item.personId) &&
             Date.parse(s.start) < Date.parse(row.item.end) &&
             Date.parse(s.end) > Date.parse(row.item.start),
         )
@@ -205,6 +223,46 @@ export function RequestPreview({
                 )}
               </div>
             ))
+          )}
+          {covers && (
+            <>
+              <h3>{t(lang, 'coverTitle')}</h3>
+              {covers.length === 0 && cancelledSessions.length === 0 ? (
+                <p className="muted">{t(lang, 'coverNone')}</p>
+              ) : (
+                <ul className="cover-list">
+                  {covers.map((c) => (
+                    <li key={`${c.sessionId}-${c.at}`}>
+                      <span className="cover-when">
+                        <strong>{c.room}</strong> · {formatDay(bkkDate(new Date(c.start)), lang, { weekday: 'short', day: 'numeric', month: 'short' })}{' '}
+                        {bkkTime(new Date(c.start))}–{bkkTime(new Date(c.end))} · {c.role.toUpperCase()}
+                      </span>
+                      <span className="cover-who">
+                        {nameOf(row.item.personId)} → {c.coveredBy.length ? <strong>{c.coveredBy.join(', ')}</strong> : <em>{t(lang, 'coverNobody')}</em>}
+                        {c.status === 'cancelled' && <span className="muted"> · {t(lang, 'coverLaterCancelled')}</span>}
+                        {c.status === null && <span className="muted"> · {t(lang, 'coverMerged')}</span>}
+                      </span>
+                      <span className="muted cover-by">
+                        {t(lang, 'coverBy')
+                          .replace('{who}', c.actor ?? '-')
+                          .replace('{when}', `${formatDay(bkkDate(new Date(c.at)), lang, { day: 'numeric', month: 'short' })} ${bkkTime(new Date(c.at))}`)}
+                      </span>
+                    </li>
+                  ))}
+                  {cancelledSessions.map((s) => (
+                    <li key={`x${s.id}`}>
+                      <span className="cover-when">
+                        <strong>{codeOf(s.roomId)}</strong> · {formatDay(bkkDate(new Date(s.start)), lang, { weekday: 'short', day: 'numeric', month: 'short' })}{' '}
+                        {bkkTime(new Date(s.start))}–{bkkTime(new Date(s.end))}
+                      </span>
+                      <span className="cover-who">
+                        <em>{t(lang, 'coverCancelled')}</em>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </>
       )}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, type HoursRow, type User, isManager } from './api';
 import { t, type Lang, type StringKey } from './i18n';
-import { todayBkk } from './time';
+import { addDays, todayBkk } from './time';
+import { Modal } from './ui';
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : fmt(n));
@@ -148,5 +149,68 @@ export function HoursPage({ lang, user, exportButton }: { lang: Lang; user: User
         </section>
       )}
     </div>
+  );
+}
+
+const nextMonth = (m: string) => addDays(`${m}-28`, 7).slice(0, 7);
+
+/**
+ * Shown to admin / operation every time they open the app: full-time MC/PD whose hours in the
+ * published schedule are below KPI. This month, and next month once some of it is published.
+ */
+export function KpiAlert({ lang, onOpenHours }: { lang: Lang; onOpenHours: () => void }) {
+  const [months, setMonths] = useState<{ month: string; short: HoursRow[] }[]>();
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    const now = thisMonth();
+    const next = nextMonth(now);
+    Promise.all([api.hours(now), api.hours(next)]).then(([a, b]) => {
+      const short = (rows: HoursRow[]) =>
+        rows.filter((r) => r.kpiHours !== null && r.vsKpi !== null && r.vsKpi < 0).sort((x, y) => (x.vsKpi ?? 0) - (y.vsKpi ?? 0));
+      const list = [{ month: now, short: short(a) }];
+      // Next month only counts once its schedule has started to be published.
+      if (b.some((r) => r.totalHours > 0)) list.push({ month: next, short: short(b) });
+      setMonths(list);
+    }, () => setOpen(false));
+  }, []);
+  if (!open || !months || months.every((m) => m.short.length === 0)) return null;
+  const monthLabel = (m: string) =>
+    new Date(`${m}-15T00:00:00+07:00`).toLocaleDateString(lang === 'th' ? 'th-TH' : lang === 'zh' ? 'zh-CN' : 'en-GB', { month: 'long', year: 'numeric' });
+  return (
+    <Modal
+      title={t(lang, 'kpiAlertTitle')}
+      onClose={() => setOpen(false)}
+      footer={
+        <>
+          <button onClick={() => setOpen(false)}>{t(lang, 'close')}</button>
+          <button className="primary" onClick={() => (setOpen(false), onOpenHours())}>
+            {t(lang, 'kpiAlertOpen')}
+          </button>
+        </>
+      }
+    >
+      <p className="hint">{t(lang, 'kpiAlertHint')}</p>
+      {months.map((m) => (
+        <section key={m.month}>
+          <h3>{monthLabel(m.month)}</h3>
+          {m.short.length === 0 ? (
+            <p className="ok-text">✓ {t(lang, 'kpiAlertAllMet')}</p>
+          ) : (
+            <ul className="kpi-alert">
+              {m.short.map((r) => (
+                <li key={r.personId}>
+                  <span>
+                    <strong>{r.nickname}</strong> <span className="muted">{r.position === 'operation' ? 'OP' : r.position.toUpperCase()}</span>
+                  </span>
+                  <span>
+                    {fmt(r.ownRoleHours)} / {r.kpiHours} · <span className="short">{t(lang, 'kpiAlertShort').replace('{n}', fmt(-(r.vsKpi ?? 0)))}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+    </Modal>
   );
 }
