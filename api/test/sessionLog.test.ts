@@ -117,4 +117,23 @@ describe.skipIf(!url)('session change log', () => {
     const fields = ws.getColumn('G').values.slice(2);
     expect(fields).toEqual(expect.arrayContaining(['time', 'deleted', 'published']));
   });
+
+  it('shows who covered a person on leave, on the leave and in the change log', async () => {
+    const r = room();
+    const a = (await call('POST', '/api/sessions', draft(r, '2026-11-10T10:00', '2026-11-10T12:00'))).body.id;
+    await call('POST', '/api/publish', { from: '2026-11-01T00:00:00+07:00', to: '2026-12-01T00:00:00+07:00' });
+    const leave = await call('POST', '/api/leave', { start: '2026-11-10T00:00:00+07:00', end: '2026-11-11T00:00:00+07:00', confirm: true }, 'mc.a@example.com');
+    expect(leave.status).toBe(201);
+    await call('POST', `/api/leave/${leave.body.id}/decision`, { decision: 'approve', confirm: true });
+    expect((await call('GET', `/api/leave/${leave.body.id}/covers`)).body).toEqual([]);
+
+    // The admin puts MC B in place of MC A.
+    expect((await call('PUT', `/api/sessions/${a}`, { ...draft(r, '2026-11-10T10:00', '2026-11-10T12:00', 2, 3), confirm: true })).status).toBe(200);
+    const covers = (await call('GET', `/api/leave/${leave.body.id}/covers`)).body;
+    expect(covers).toEqual([expect.objectContaining({ sessionId: a, role: 'mc', coveredBy: ['MC B'], status: 'published', actor: 'Boss' })]);
+    expect((await call('GET', `/api/leave/${leave.body.id}/covers`, undefined, 'mc.a@example.com')).status).toBe(403);
+
+    const log = (await call('GET', '/api/session-log?month=2026-11')).body;
+    expect(log[0].changes[0]).toEqual({ field: 'leaveCover', person: 'MC A', before: 'MC A', after: 'MC B' });
+  });
 });

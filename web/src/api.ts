@@ -578,7 +578,21 @@ export interface LogEntry {
   changes: LogChange[];
 }
 
+/** A session the person on leave was taken off, and who took their place (server sessionLog.ts). */
+export interface LeaveCover {
+  sessionId: number;
+  room: string | null;
+  start: string;
+  end: string;
+  role: 'mc' | 'pd';
+  coveredBy: string[];
+  status: string | null;
+  at: string;
+  actor: string | null;
+}
+
 export const api = {
+  leaveCovers: async (leaveId: number) => (await request<LeaveCover[]>('GET', `/api/leave/${leaveId}/covers`)).data,
   sessionLog: async (month: string, by: 'session' | 'change') =>
     (await request<LogEntry[]>('GET', `/api/session-log?month=${month}&by=${by}`)).data,
   me: async () => (await request<Me>('GET', '/api/me')).data,

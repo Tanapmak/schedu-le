@@ -24,7 +24,7 @@ import {
 import { cancelSession, sessionCredits, updateCredits, type CreditChoice } from './credit.js';
 import { CANCEL_REASONS, LEAVE_REASONS, type CancelReason, type LeaveReason } from './rules/index.js';
 import { checkAgainstDb, mergeSessions, saveSession } from './sessions.js';
-import { logPublish, sessionLog } from './sessionLog.js';
+import { leaveCovers, logPublish, sessionLog } from './sessionLog.js';
 import { holidaysBetween, leavesBetween, listPeople, listRooms, sessionsBetween } from './store.js';
 import { canPlanShoots, checkShoot, deleteShoot, parseShootInput, saveShoot, shootsBetween } from './shoots.js';
 
@@ -549,6 +549,13 @@ export function createApp(pool: pg.Pool, auth: AuthConfig = authConfig(), opts: 
   });
 
   // Medical certificates: the person or a manager attaches a photo or PDF (base64 data URL).
+  // Who the admin put in place of the person on leave, from the change log.
+  app.get('/api/leave/:id/covers', requireManager, async (req, res) => {
+    const covers = await leaveCovers(pool, parseId(req.params.id, 'id'));
+    if (!covers) return void res.status(404).json({ error: 'not_found' });
+    res.json(covers);
+  });
+
   app.get('/api/leave/:id/documents', async (req, res) => {
     const rows = await listLeaveDocuments(pool, parseId(req.params.id, 'id'), { id: req.user!.id, isAdmin: isManager(req.user!.role) });
     if (!rows) return void res.status(404).json({ error: 'not_found' });

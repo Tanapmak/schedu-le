@@ -94,7 +94,7 @@ export async function logPublish(db: Db, actorId: number | undefined, from: Date
 // ---- Reading the log ----
 
 export type ChangeField =
-  | 'created' | 'deleted' | 'time' | 'room' | 'mc' | 'pd' | 'replaced' | 'status' | 'cancelReason' | 'location' | 'note' | 'hours' | 'published';
+  | 'leaveCover' | 'created' | 'deleted' | 'time' | 'room' | 'mc' | 'pd' | 'replaced' | 'status' | 'cancelReason' | 'location' | 'note' | 'hours' | 'published';
 
 export interface Change {
   field: ChangeField;
@@ -145,6 +145,14 @@ export async function sessionLog(db: Db, month: string, by: 'change' | 'session'
   const people = new Map((await listPeople(db)).map((p) => [p.id, p.nickname]));
   const rooms = new Map((await listRooms(db)).map((r) => [r.id, r.name]));
   const name = (id: number) => people.get(id) ?? `#${id}`;
+  // Approved / pending leave around the month, to spot edits that cover someone on leave.
+  const { rows: leaves } = await db.query(
+    `SELECT person_id::int, lower(period) AS start, upper(period) AS "end" FROM leave_requests
+      WHERE status IN ('approved', 'pending') AND period && tstzrange($1::timestamptz - interval '62 days', $2::timestamptz + interval '62 days')`,
+    [from, to],
+  );
+  const onLeave = (personId: number, s: Snapshot) =>
+    leaves.some((l) => l.person_id === personId && new Date(l.start) < new Date(s.end) && new Date(l.end) > new Date(s.start));
 
   return rows.map((r): LogEntry => {
     const b: Snapshot | null = r.action === 'hours_credit' || r.action === 'publish' ? null : r.before;
@@ -173,6 +181,7 @@ export async function sessionLog(db: Db, month: string, by: 'change' | 'session'
       entry.changes.push({ field: 'hours', person: name(ha.personId), before: show(hb), after: show(ha) });
     } else {
       entry.changes = diff(b, a, name, (id) => rooms.get(id) ?? `#${id}`);
+      if (b && a) entry.changes.unshift(...covers(b, a, name, onLeave));
     }
     return entry;
   });
@@ -183,6 +192,21 @@ const cancelText = (s: Snapshot) =>
   s.cancelReasonCode && s.cancelReason && s.cancelReason !== s.cancelReasonCode
     ? `${s.cancelReasonCode}: ${s.cancelReason}`
     : s.cancelReasonCode ?? s.cancelReason;
+
+/** People taken off a session while on leave, and who was put in their role. */
+function covers(b: Snapshot, a: Snapshot, name: (id: number) => string, onLeave: (id: number, s: Snapshot) => boolean): Change[] {
+  const active = (s: Snapshot) => s.staff.filter((x) => !x.replaced);
+  const before = new Set(active(b).map((x) => x.personId));
+  const after = new Set(active(a).map((x) => x.personId));
+  return active(b)
+    .filter((x) => !after.has(x.personId) && onLeave(x.personId, b))
+    .map((x) => ({
+      field: 'leaveCover' as const,
+      person: name(x.personId),
+      before: name(x.personId),
+      after: active(a).filter((y) => y.role === x.role && !before.has(y.personId)).map((y) => name(y.personId)).join(', ') || null,
+    }));
+}
 
 function diff(b: Snapshot | null, a: Snapshot | null, name: (id: number) => string, room: (id: number) => string): Change[] {
   const staffOf = (s: Snapshot, role: string) =>
@@ -207,4 +231,63 @@ function diff(b: Snapshot | null, a: Snapshot | null, name: (id: number) => stri
   push('location', place(b), place(a));
   push('note', b.note, a.note);
   return out;
+}
+
+// ---- Who covered a person on leave ----
+
+export interface LeaveCover {
+  sessionId: number;
+  room: string | null;
+  /** The session's time when the person was taken off it. */
+  start: string;
+  end: string;
+  role: string;
+  /** People put in the same role by that change (empty: the seat was left open). */
+  coveredBy: string[];
+  /** The session now: 'published', 'cancelled', or null when it was merged away. */
+  status: string | null;
+  at: string;
+  actor: string | null;
+}
+
+/**
+ * Sessions during a leave that the person was taken off, and who took their place.
+ * Read from the change log, so it only knows changes made since logging started.
+ */
+export async function leaveCovers(db: Db, leaveId: number): Promise<LeaveCover[] | undefined> {
+  const { rows: lr } = await db.query(`SELECT person_id::int, lower(period) AS start, upper(period) AS "end" FROM leave_requests WHERE id = $1`, [leaveId]);
+  const leave = lr[0];
+  if (!leave) return undefined;
+  const { rows } = await db.query(
+    `SELECT a.entity_id::int AS session_id, a.at, a.before, a.after, p.nickname AS actor, s.status
+       FROM audit_log a
+       LEFT JOIN people p ON p.id = a.actor_id
+       LEFT JOIN sessions s ON s.id = a.entity_id
+      WHERE a.entity = 'sessions' AND a.action IN ('edit', 'swap', 'merge')
+        AND a.before->'staff' @> jsonb_build_array(jsonb_build_object('personId', $1::int, 'replaced', false))
+        AND NOT COALESCE(a.after->'staff' @> jsonb_build_array(jsonb_build_object('personId', $1::int, 'replaced', false)), false)
+        AND tstzrange((a.before->>'start')::timestamptz, (a.before->>'end')::timestamptz) && tstzrange($2, $3)
+      ORDER BY (a.before->>'start')::timestamptz, a.at`,
+    [leave.person_id, leave.start, leave.end],
+  );
+  const people = new Map((await listPeople(db)).map((p) => [p.id, p.nickname]));
+  const rooms = new Map((await listRooms(db)).map((r) => [r.id, r.name]));
+  return rows.map((r) => {
+    const b = r.before as Snapshot;
+    const a = r.after as Snapshot | null;
+    const role = b.staff.find((x) => x.personId === leave.person_id && !x.replaced)!.role;
+    const had = new Set(b.staff.filter((x) => !x.replaced).map((x) => x.personId));
+    const added = (a?.staff ?? []).filter((x) => x.role === role && !x.replaced && !had.has(x.personId));
+    return {
+      sessionId: r.session_id,
+      room: rooms.get(b.roomId) ?? null,
+      start: b.start,
+      end: b.end,
+      role,
+      coveredBy: added.map((x) => people.get(x.personId) ?? `#${x.personId}`),
+      status: a ? r.status ?? null : null,
+      at: new Date(r.at).toISOString(),
+      actor: r.actor ?? null,
+    };
+  });
 }

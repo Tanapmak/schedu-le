@@ -816,6 +816,27 @@ const strings = {
   fld_note: { th: 'โน้ต', en: 'Note', zh: '备注' },
   fld_hours: { th: 'ชั่วโมง', en: 'Hours', zh: '工时' },
   fld_published: { th: 'จำนวนรอบที่ publish', en: 'Sessions published', zh: '发布场次' },
+  coverTitle: { th: 'คนมาแทน', en: 'Who covered', zh: '替班人' },
+  coverNobody: { th: 'ยังไม่มีคนแทน (เอาออกจากรอบ)', en: 'Taken off, nobody put in', zh: '已移出，暂无替班' },
+  coverBy: { th: 'แก้โดย {who} เมื่อ {when}', en: 'by {who} on {when}', zh: '由 {who} 于 {when} 修改' },
+  coverLaterCancelled: { th: 'ภายหลังรอบนี้ถูกยกเลิก', en: 'session later cancelled', zh: '该场后来被取消' },
+  coverMerged: { th: 'ภายหลังรวมเข้ากับรอบอื่น', en: 'later merged into another session', zh: '后来并入其他场次' },
+  coverCancelled: { th: 'รอบถูกยกเลิก', en: 'Session cancelled', zh: '场次已取消' },
+  coverNone: {
+    th: 'ยังไม่มีบันทึกการหาคนแทนของใบลานี้ (ระบบเริ่มเก็บตั้งแต่อัปเดตประวัติการแก้ไข ก่อนหน้านั้นไม่มีบันทึก)',
+    en: 'No cover recorded for this leave (recording started with the change-log update; nothing before it).',
+    zh: '此请假没有替班记录（自修改记录更新起开始记录，之前没有）。',
+  },
+  fld_leaveCover: { th: 'หาคนแทนคนลา', en: 'Leave cover', zh: '请假替班' },
+  kpiAlertTitle: { th: 'ชั่วโมงยังไม่ถึง KPI', en: 'Below KPI hours', zh: '工时未达 KPI' },
+  kpiAlertHint: {
+    th: 'นับเฉพาะชั่วโมงในตารางที่ publish แล้ว (ไม่รวม Draft) ในตำแหน่งของตัวเอง เทียบกับ KPI ของเดือน',
+    en: 'Only hours in the published schedule (no drafts), in the person’s own position, against the month’s KPI.',
+    zh: '仅统计已发布排班中（不含草稿）本职位的工时，与当月 KPI 比较。',
+  },
+  kpiAlertShort: { th: 'ขาด {n} ชม.', en: '{n} h short', zh: '差 {n} 小时' },
+  kpiAlertAllMet: { th: 'ทุกคนถึง KPI แล้ว', en: 'Everyone meets KPI', zh: '所有人均已达标' },
+  kpiAlertOpen: { th: 'ดูหน้าชั่วโมง & KPI', en: 'Open Hours & KPI', zh: '查看工时 & KPI' },
 } satisfies Record<string, Record<Lang, string>>;
 
 /** Messages for rule violation codes from the API. */

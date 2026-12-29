@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, AuthError, downloadPayroll, devUser, isManager, setDevUser, type Me, type Person, type Role, type Room } from './api';
 import { Board } from './Board';
-import { HoursPage, MyHoursCard } from './Hours';
+import { HoursPage, KpiAlert, MyHoursCard } from './Hours';
 import { AttendancePage } from './Attendance';
 import { ClockIn } from './ClockIn';
 import { LeavePage } from './LeavePage';
@@ -57,6 +57,8 @@ import { WhatsNewOnce } from './WhatsNew';
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [page, setPage] = useState<StringKey>('schedule');
+  // The KPI alert waits until the What's new box is out of the way.
+  const [whatsNewDone, setWhatsNewDone] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [health, setHealth] = useState<Health>('checking');
   const [rooms, setRooms] = useState<Room[]>();
@@ -251,7 +253,8 @@ export function App() {
         )}
         {health === 'down' && <p className="health down">{t(lang, healthKey)}</p>}
       </main>
-      {me && !authError && <WhatsNewOnce lang={lang} manager={isManager(me.user.role)} />}
+      {me && !authError && <WhatsNewOnce lang={lang} manager={isManager(me.user.role)} onDone={() => setWhatsNewDone(true)} />}
+      {me && !authError && whatsNewDone && isManager(me.user.role) && <KpiAlert lang={lang} onOpenHours={() => setPage('hours')} />}
     </div>
   );
 }
